@@ -1,0 +1,9 @@
+raw/
+cleaned/
+processed/
+athena-results/
+*.csv
+*.parquet
+.env
+*.pem
+credentials

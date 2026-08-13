@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9" fill="none" stroke="#555" stroke-width="1.6" stroke-linecap="round"/>
+    </marker>
+    <style>
+      .lbl{font-size:13px;fill:#1f2933;font-weight:600;}
+      .sub{font-size:10.5px;fill:#52606d;}
+      .zone{font-size:12px;fill:#1f2933;font-weight:700;}
+      .box{rx:8;stroke-width:1;}
+      .edge{stroke:#555;stroke-width:1.6;fill:none;}
+      .note{font-size:10px;fill:#7b8794;font-style:italic;}
+    </style>
+  </defs>
+
+  <text x="30" y="34" font-size="18" font-weight="700" fill="#1f2933">AE1 Serverless Data Pipeline — Architecture</text>
+  <text x="30" y="54" class="note">Sources -&gt; S3 data lake (raw/cleaned/warehouse) -&gt; Glue -&gt; Athena -&gt; OpenSearch, orchestrated by Step Functions</text>
+
+  <!-- Sources -->
+  <text x="30" y="92" class="zone">Sources</text>
+  <rect x="30" y="100" width="150" height="46" class="box" fill="#eef2f7" stroke="#cbd2d9"/>
+  <text x="105" y="122" text-anchor="middle" class="lbl">Batch CSV</text>
+  <text x="105" y="138" text-anchor="middle" class="sub">LA collisions</text>
+  <rect x="30" y="158" width="150" height="46" class="box" fill="#eef2f7" stroke="#cbd2d9"/>
+  <text x="105" y="180" text-anchor="middle" class="lbl">Crossref API</text>
+  <text x="105" y="196" text-anchor="middle" class="sub">JSON, cursor-paged</text>
+
+  <!-- Ingest -->
+  <rect x="210" y="158" width="150" height="46" class="box" fill="#fde8e8" stroke="#f0a3a3"/>
+  <text x="285" y="180" text-anchor="middle" class="lbl">Lambda + Firehose</text>
+  <text x="285" y="196" text-anchor="middle" class="sub">buffered delivery</text>
+  <line x1="180" y1="181" x2="208" y2="181" class="edge" marker-end="url(#arw)"/>
+  <line x1="180" y1="123" x2="470" y2="123" class="edge" marker-end="url(#arw)"/>
+
+  <!-- S3 lake -->
+  <text x="470" y="92" class="zone">S3 Data Lake</text>
+  <rect x="470" y="100" width="170" height="240" class="box" fill="#e8f0fe" stroke="#a9c4f5"/>
+  <rect x="486" y="116" width="138" height="40" class="box" fill="#d3e3fd" stroke="#a9c4f5"/>
+  <text x="555" y="140" text-anchor="middle" class="sub">raw/</text>
+  <rect x="486" y="164" width="138" height="40" class="box" fill="#cdebd6" stroke="#8fce9f"/>
+  <text x="555" y="188" text-anchor="middle" class="sub">cleaned/  (Parquet)</text>
+  <rect x="486" y="212" width="138" height="40" class="box" fill="#cdebd6" stroke="#8fce9f"/>
+  <text x="555" y="236" text-anchor="middle" class="sub">warehouse/  (star)</text>
+  <rect x="486" y="260" width="138" height="40" class="box" fill="#cdebd6" stroke="#8fce9f"/>
+  <text x="555" y="284" text-anchor="middle" class="sub">processed/  (summaries)</text>
+  <line x1="360" y1="181" x2="484" y2="181" class="edge" marker-end="url(#arw)"/>
+
+  <!-- Glue -->
+  <text x="690" y="92" class="zone">Glue</text>
+  <rect x="690" y="100" width="150" height="46" class="box" fill="#efe3fb" stroke="#c3a3ef"/>
+  <text x="765" y="122" text-anchor="middle" class="lbl">Crawler + ETL</text>
+  <text x="765" y="138" text-anchor="middle" class="sub">clean, catalog</text>
+  <line x1="640" y1="184" x2="688" y2="140" class="edge" marker-end="url(#arw)"/>
+  <line x1="765" y1="146" x2="600" y2="184" class="edge" marker-end="url(#arw)"/>
+
+  <!-- Athena -->
+  <rect x="690" y="176" width="150" height="46" class="box" fill="#efe3fb" stroke="#c3a3ef"/>
+  <text x="765" y="198" text-anchor="middle" class="lbl">Athena</text>
+  <text x="765" y="214" text-anchor="middle" class="sub">schema-on-read SQL</text>
+  <line x1="640" y1="232" x2="688" y2="200" class="edge" marker-end="url(#arw)"/>
+
+  <!-- OpenSearch -->
+  <rect x="690" y="252" width="150" height="46" class="box" fill="#fdefdb" stroke="#eec48a"/>
+  <text x="765" y="274" text-anchor="middle" class="lbl">OpenSearch</text>
+  <text x="765" y="290" text-anchor="middle" class="sub">dashboards (EC2)</text>
+  <line x1="640" y1="282" x2="688" y2="278" class="edge" marker-end="url(#arw)"/>
+
+  <!-- Orchestration + metadata -->
+  <rect x="210" y="400" width="230" height="52" class="box" fill="#fdf3d3" stroke="#e9d27a"/>
+  <text x="325" y="422" text-anchor="middle" class="lbl">Step Functions + EventBridge</text>
+  <text x="325" y="438" text-anchor="middle" class="sub">orchestrate &amp; schedule the pipeline</text>
+
+  <rect x="480" y="400" width="180" height="52" class="box" fill="#d7f0e4" stroke="#8fce9f"/>
+  <text x="570" y="422" text-anchor="middle" class="lbl">DynamoDB</text>
+  <text x="570" y="438" text-anchor="middle" class="sub">run metadata / traceability</text>
+
+  <line x1="325" y1="400" x2="325" y2="205" class="edge" marker-end="url(#arw)"/>
+  <line x1="440" y1="426" x2="478" y2="426" class="edge" marker-end="url(#arw)"/>
+
+  <text x="30" y="500" class="note">Tasks 1-2 build the flow; Step Functions (Task 3) automates Glue -&gt; Athena -&gt; S3. OpenSearch indexing runs on the EC2 host (Learner Lab VPC constraint).</text>
+</svg>

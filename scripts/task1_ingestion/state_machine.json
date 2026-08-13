@@ -1,0 +1,215 @@
+{
+  "Comment": "AE1 Task 1 with quality gate: ingest -> Choice(data landed) -> Wait -> Parallel clean -> ValidateQuality -> Choice(quality) -> log",
+  "StartAt": "IngestCrossref",
+  "States": {
+    "IngestCrossref": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "ade-ae1-task1-crossref-producer",
+        "Payload": {}
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.TooManyRequestsException",
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "ResultPath": "$.ingest",
+      "Next": "CheckDataLanded"
+    },
+    "CheckDataLanded": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ingest.Payload.records_sent",
+          "NumericGreaterThan": 0,
+          "Next": "WaitForFirehose"
+        }
+      ],
+      "Default": "NoDataAlert"
+    },
+    "WaitForFirehose": {
+      "Type": "Wait",
+      "Seconds": 90,
+      "Next": "CleanZones"
+    },
+    "CleanZones": {
+      "Type": "Parallel",
+      "Branches": [
+        {
+          "StartAt": "CleanBatch",
+          "States": {
+            "CleanBatch": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Parameters": {
+                "JobName": "ade-ae1-task1-batch-raw-to-cleaned"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "CleanCrossref",
+          "States": {
+            "CleanCrossref": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Parameters": {
+                "JobName": "ade-ae1-task1-streaming-raw-to-cleaned"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed"
+                  ],
+                  "IntervalSeconds": 30,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultPath": "$.cleanResults",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "LogFailure"
+        }
+      ],
+      "Next": "ValidateQuality"
+    },
+    "ValidateQuality": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Comment": "Reads cleaned-zone row counts + completeness via Athena, returns PASS/FAIL",
+      "Parameters": {
+        "FunctionName": "ade-ae1-task1-quality-validator",
+        "Payload": {}
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 10,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "LogFailure"
+        }
+      ],
+      "ResultPath": "$.quality",
+      "Next": "QualityChoice"
+    },
+    "QualityChoice": {
+      "Type": "Choice",
+      "Comment": "Gate: only log success if quality checks passed",
+      "Choices": [
+        {
+          "Variable": "$.quality.Payload.status",
+          "StringEquals": "PASS",
+          "Next": "LogSuccess"
+        }
+      ],
+      "Default": "QualityAlert"
+    },
+    "QualityAlert": {
+      "Type": "Pass",
+      "Result": {
+        "message": "Cleaned data failed quality thresholds - quarantine for review",
+        "action": "quarantine"
+      },
+      "ResultPath": "$.alert",
+      "Next": "LogFailure"
+    },
+    "NoDataAlert": {
+      "Type": "Pass",
+      "Result": {
+        "message": "Producer returned 0 records - nothing to clean",
+        "action": "alert"
+      },
+      "ResultPath": "$.alert",
+      "Next": "LogFailure"
+    },
+    "LogSuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "ade-ae1-task1-pipeline-metadata",
+        "Item": {
+          "run_id": {
+            "S.$": "$$.Execution.Name"
+          },
+          "timestamp": {
+            "S.$": "$$.Execution.StartTime"
+          },
+          "source": {
+            "S": "step_functions_pipeline"
+          },
+          "status": {
+            "S": "SUCCESS"
+          }
+        }
+      },
+      "End": true
+    },
+    "LogFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "ade-ae1-task1-pipeline-metadata",
+        "Item": {
+          "run_id": {
+            "S.$": "$$.Execution.Name"
+          },
+          "timestamp": {
+            "S.$": "$$.Execution.StartTime"
+          },
+          "source": {
+            "S": "step_functions_pipeline"
+          },
+          "status": {
+            "S": "FAILED"
+          }
+        }
+      },
+      "Next": "PipelineFailed"
+    },
+    "PipelineFailed": {
+      "Type": "Fail",
+      "Error": "PipelineError",
+      "Cause": "No data, a Glue job failed, or cleaned data failed quality thresholds."
+    }
+  }
+}
